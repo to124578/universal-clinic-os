@@ -1,0 +1,65 @@
+# One command: docker compose up --build -d      (the start scripts create .env for you first)
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD}
+      POSTGRES_DB: clinic
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 20 }
+    # no "ports": the database is NOT reachable from outside Docker
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      ADMIN_DATABASE_URL: postgresql://postgres:${DB_ADMIN_PASSWORD}@db:5432/clinic
+      DATABASE_URL: postgresql://clinic_app:${APP_DB_PASSWORD}@db:5432/clinic
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET}
+      CRON_SECRET: ${CRON_SECRET}
+      CORS_ORIGINS: ${WEB_URL}
+      APP_ENV: production
+      ALLOW_TEST_GATEWAY: ${ALLOW_TEST_GATEWAY:-0}
+      ALLOW_DEMO_SEED: ${ALLOW_DEMO_SEED:-0}
+      GATEWAY_MODE: ${GATEWAY_MODE:-test}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      SEED_DEMO: ${SEED_DEMO:-0}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_ID: ${WHATSAPP_PHONE_ID:-}
+    ports: ["127.0.0.1:8000:8000"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  web:
+    build:
+      context: ./frontend
+      args: { NEXT_PUBLIC_API_URL: "${API_URL}" }
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["127.0.0.1:3000:3000"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  # Runs the scheduler (no-shows, ETA refresh, message sending) every minute
+  ticker:
+    image: curlimages/curl:8.10.1
+    restart: unless-stopped
+    depends_on: [api]
+    entrypoint: ["sh", "-c", "while true; do sleep 60; curl -s -X POST -H \"X-Cron-Secret: ${CRON_SECRET}\" http://api:8000/api/jobs/tick >/dev/null || true; done"]
+  # Daily compressed database copy, keeps the newest BACKUP_KEEP (default 14). Restore with ./restore.sh
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      PGPASSWORD: ${DB_ADMIN_PASSWORD}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes: ["./backups:/backups"]
+    entrypoint: ["sh", "-c", "while true; do f=/backups/auto-$$(date +%Y%m%d-%H%M%S).sql.gz; pg_dump -h db -U postgres clinic | gzip > $$f && chmod 600 $$f && ls -1t /backups/auto-*.sql.gz | tail -n +$$((BACKUP_KEEP+1)) | xargs -r rm -f; sleep 86400; done"]
+volumes: { dbdata: {} }
