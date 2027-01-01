@@ -26,12 +26,16 @@ export async function api(path, opts) {
   const s = getSession();
   if (s && s.token) headers.Authorization = 'Bearer ' + s.token;
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-  let res;
+  let res, timer, ctl;
+  if (opts.timeout && typeof AbortController !== 'undefined') { ctl = new AbortController(); timer = setTimeout(function () { ctl.abort(); }, opts.timeout); }
   try {
-    res = await fetch(BASE + path, { method: opts.method || (opts.body !== undefined ? 'POST' : 'GET'), headers: headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined, cache: 'no-store' });
+    res = await fetch(BASE + path, { signal: ctl ? ctl.signal : undefined, method: opts.method || (opts.body !== undefined ? 'POST' : 'GET'), headers: headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined, cache: 'no-store' });
   } catch (e) {
+    if (timer) clearTimeout(timer);
+    if (e && e.name === 'AbortError') throw new Error('The server is taking longer than usual to wake up. Please try again.');
     throw new Error('Cannot reach the server. Check your internet connection. (A free server may take up to a minute to wake up.)');
   }
+  if (timer) clearTimeout(timer);
   if (opts.blob) { if (!res.ok) throw new Error('Could not load the file'); return res.blob(); }
   let data = null;
   try { data = await res.json(); } catch (e) { /* empty body */ }

@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from . import db
 from . import protect
 from .config import settings
-from .routers import admin, auth, booking, clinic, consult, jobs, payments, public, queue
+from .routers import admin, auth, booking, clinic, consult, jobs, payments, public, queue, support
 
 logging.basicConfig(level=logging.INFO)
 
@@ -28,7 +28,7 @@ app.add_middleware(CORSMiddleware, allow_origins=settings().cors_origins, allow_
                    allow_headers=["Authorization", "Content-Type"], max_age=600)
 app.middleware("http")(protect.guard)
 
-for r in (auth, public, clinic, admin, booking, queue, consult, payments, jobs):
+for r in (auth, public, clinic, admin, booking, queue, consult, payments, jobs, support):
     app.include_router(r.router, prefix="/api")
 
 

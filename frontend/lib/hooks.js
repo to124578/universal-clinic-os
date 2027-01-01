@@ -45,10 +45,11 @@ export function useLoad(path, deps) {
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [done, setDone] = useState(false);
   const run = useCallback(function (fn, okText) {
     setBusy(true); setMsg(null);
-    return Promise.resolve().then(fn).then(function (r) { if (okText) setMsg({ ok: true, text: okText }); setBusy(false); return r; })
+    return Promise.resolve().then(fn).then(function (r) { if (okText) setMsg({ ok: true, text: okText }); setBusy(false); if (r !== undefined) { setDone(true); setTimeout(function () { setDone(false); }, 1600); } return r; })
       .catch(function (e) { setMsg({ ok: false, text: e.message }); setBusy(false); return undefined; });
   }, []);
-  return { busy: busy, msg: msg, run: run, clear: function () { setMsg(null); } };
+  return { busy: busy, done: done, msg: msg, run: run, clear: function () { setMsg(null); } };
 }

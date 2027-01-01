@@ -24,6 +24,15 @@ class Settings:
         self.auth_rate_per_min = int(e("AUTH_RATE_PER_MIN", "20"))
         self.lockout_attempts = int(e("LOCKOUT_ATTEMPTS", "5"))
         self.lockout_minutes = int(e("LOCKOUT_MINUTES", "15"))
+        # optional email delivery (any SMTP provider with a free tier). Without it, password links are issued by a reviewer for staff accounts only.
+        self.smtp_host = e("SMTP_HOST", "")
+        self.smtp_port = int(e("SMTP_PORT", "587"))
+        self.smtp_user = e("SMTP_USER", "")
+        self.smtp_pass = e("SMTP_PASS", "")
+        self.mail_from = e("MAIL_FROM", "")
+        self.site_url = e("SITE_URL", "").rstrip("/")
+        self.support_email = e("SUPPORT_EMAIL", "")
+        self.support_phone = e("SUPPORT_PHONE", "")
         self.max_body_bytes = int(e("MAX_BODY_BYTES", str(1_000_000)))
         if self.jwt_secret == "dev-only-change-me-use-32-bytes-or-more" and e("APP_ENV") == "production":
             raise RuntimeError("Set JWT_SECRET in production")

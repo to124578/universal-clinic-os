@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Shell from '@/components/Shell';
-import { Field, Msg, Loading } from '@/components/ui';
+import { Field, Msg, Loading, AsyncButton } from '@/components/ui';
 import { useAction } from '@/lib/hooks';
 import { api, getSession } from '@/lib/api';
 import { dateText, isoDay, slotLabel, time, money } from '@/lib/format';
@@ -82,8 +82,8 @@ export default function Book() {
         </div>
         <p className="small muted">Fee: {clinic.config.fees.map(function (f) { return f.name + ' ' + money(f.amount); }).join(', ')}. Pay online or at the desk.</p>
         {needLogin ? <div className="alert">Please <a href={'/login?next=/book/' + id}>sign in</a> or <a href={'/register?next=/book/' + id}>create a free account</a> to book.</div> : <>
-          <label className="check"><input type="checkbox" checked={consent} onChange={function (e) { setConsent(e.target.checked); }} /><span className="small">I agree that the clinic may keep my name, phone and visit details to run my appointments and send me visit messages. I can ask for my data to be deleted at any time.</span></label>
-          <button className="btn" style={{ width: '100%' }} disabled={!slot || !consent || a.busy} onClick={confirm}>{a.busy ? 'Booking…' : slot ? 'Confirm booking at ' + slotLabel(slot) : 'Choose a time slot'}</button>
+          <label className="check"><input type="checkbox" checked={consent} onChange={function (e) { setConsent(e.target.checked); }} /><span className="small">I agree that the clinic may keep my name, phone and visit details to run my appointments and send me visit messages. I can ask for my data to be deleted at any time. <a href="/privacy" target="_blank" rel="noopener">Privacy policy</a></span></label>
+          <AsyncButton type="button" busy={a.busy} done={a.done} disabled={!slot || !consent} className="block" onClick={confirm}>{slot ? 'Confirm booking at ' + slotLabel(slot) : 'Choose a time slot'}</AsyncButton>
         </>}
       </div>}
     </div></Shell>

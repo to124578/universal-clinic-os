@@ -388,3 +388,55 @@ REVOKE ALL ON login_throttle FROM app_user, app_jobs, PUBLIC;
 GRANT SELECT, INSERT, UPDATE, DELETE ON login_throttle TO app_auth;
 DROP POLICY IF EXISTS throttle_auth ON login_throttle;
 CREATE POLICY throttle_auth ON login_throttle FOR ALL TO app_auth USING (true) WITH CHECK (true);
+
+-- ---------------------------------------------------------------------------
+-- Upgrade v2: contact messages and password resets
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  email text NOT NULL,
+  topic text NOT NULL DEFAULT 'general',
+  message text NOT NULL,
+  handled boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE contact_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE contact_messages FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON contact_messages FROM app_user, app_auth, app_jobs, PUBLIC;
+GRANT INSERT ON contact_messages TO app_auth;
+GRANT SELECT, UPDATE ON contact_messages TO app_user;
+DROP POLICY IF EXISTS contact_insert ON contact_messages;
+CREATE POLICY contact_insert ON contact_messages FOR INSERT TO app_auth WITH CHECK (true);
+DROP POLICY IF EXISTS contact_reviewer_read ON contact_messages;
+CREATE POLICY contact_reviewer_read ON contact_messages FOR SELECT TO app_user USING (app_role() = 'reviewer');
+DROP POLICY IF EXISTS contact_reviewer_upd ON contact_messages;
+CREATE POLICY contact_reviewer_upd ON contact_messages FOR UPDATE TO app_user USING (app_role() = 'reviewer') WITH CHECK (app_role() = 'reviewer');
+
+-- A reset request stores only a hash of the one-time token. Reviewers can issue a link for staff accounts (never patients).
+CREATE TABLE IF NOT EXISTS password_resets (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email text NOT NULL,
+  user_role text NOT NULL,
+  token_hash text,
+  status text NOT NULL DEFAULT 'requested' CHECK (status IN ('requested','issued','used','expired')),
+  expires_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_password_resets_token ON password_resets (token_hash);
+ALTER TABLE password_resets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE password_resets FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON password_resets FROM app_user, app_auth, app_jobs, PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON password_resets TO app_auth;
+GRANT SELECT, UPDATE ON password_resets TO app_user;
+GRANT UPDATE (password_hash) ON users TO app_auth;
+DROP POLICY IF EXISTS pr_auth ON password_resets;
+CREATE POLICY pr_auth ON password_resets FOR ALL TO app_auth USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS pr_reviewer_read ON password_resets;
+CREATE POLICY pr_reviewer_read ON password_resets FOR SELECT TO app_user
+  USING (app_role() = 'reviewer' AND user_role <> 'patient');
+DROP POLICY IF EXISTS pr_reviewer_upd ON password_resets;
+CREATE POLICY pr_reviewer_upd ON password_resets FOR UPDATE TO app_user
+  USING (app_role() = 'reviewer' AND user_role <> 'patient')
+  WITH CHECK (app_role() = 'reviewer');

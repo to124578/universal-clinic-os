@@ -29,7 +29,7 @@ function Appointments() {
         <div className="row">
           {x.status === 'booked' && !x.on_my_way ? <button className="btn ghost small" disabled={a.busy} onClick={function () { a.run(function () { return api('/appointments/' + x.id + '/on-my-way', { method: 'POST' }); }, 'The clinic knows you are on your way.').then(load); }}>I am on my way</button> : null}
           {x.on_my_way && x.status === 'booked' ? <span className="badge ok">On my way</span> : null}
-          {(x.status === 'booked' || x.status === 'checked_in') ? <button className="btn ghost small" disabled={a.busy} onClick={function () { if (window.confirm('Cancel this visit? Your token will be cancelled.')) a.run(function () { return api('/bookings/' + x.id + '/cancel', { method: 'POST' }); }, 'Cancelled.').then(load); }}>Cancel visit</button> : null}
+          {(x.status === 'booked' || x.status === 'checked_in') ? <>{x.status === 'booked' ? <button className="btn ghost small" disabled={a.busy} onClick={function () { if (window.confirm('Reschedule? Your current token will be cancelled and you will choose a new time.')) a.run(function () { return api('/bookings/' + x.id + '/cancel', { method: 'POST' }); }).then(function (r) { if (r) window.location.href = '/book/' + x.clinic_id; }); }}>Reschedule</button> : null}<button className="btn ghost small" disabled={a.busy} onClick={function () { if (window.confirm('Cancel this visit? Your token will be cancelled.')) a.run(function () { return api('/bookings/' + x.id + '/cancel', { method: 'POST' }); }, 'Cancelled.').then(load); }}>Cancel visit</button></> : null}
         </div>
       </div>;
     })}
@@ -43,16 +43,6 @@ function Bills() {
   const { data, error, loading, reload } = useLoad('/me/invoices');
   const [qr, setQr] = useState({});
   const a = useAction();
-  function payOnline(inv) {
-    a.run(async function () {
-      const o = await api('/invoices/' + inv.id + '/pay-online', { method: 'POST' });
-      if (o.mode === 'test') {
-        if (!window.confirm('TEST MODE: no real money moves.\nPay ' + money(o.amount) + ' using the demo gateway?')) return;
-        await api('/dev/gateway/simulate', { body: { order_ref: o.order_ref } });
-      } else if (o.upi_uri) { window.location.href = o.upi_uri; }
-      reload();
-    }, 'Payment received. Your bill is ready.');
-  }
   async function showQr(inv) {
     const { blobUrl } = await import('@/lib/api');
     try { const u = await blobUrl('/invoices/' + inv.id + '/qr.png'); setQr({ ...qr, [inv.id]: u }); } catch (e) { alert(e.message); }
@@ -67,7 +57,7 @@ function Bills() {
         <ul className="small" style={{ paddingLeft: 18 }}>{i.items.map(function (it, k) { return <li key={k}>{it.name}{it.qty !== 1 ? ' × ' + it.qty : ''} — {money(it.amount)}</li>; })}</ul>
         <p><b>Total {money(i.total)}</b>{i.receipt_no ? <span className="muted small"> · Receipt {i.receipt_no}</span> : null}</p>
         <div className="row">
-          {i.status === 'unpaid' ? <><button className="btn small" disabled={a.busy} onClick={function () { payOnline(i); }}>Pay online</button><button className="btn ghost small" onClick={function () { showQr(i); }}>Show UPI QR</button></> : null}
+          {i.status === 'unpaid' ? <><a className="btn small" href={'/pay/' + i.id}>Pay this bill</a><button className="btn ghost small" onClick={function () { showQr(i); }}>Show UPI QR</button></> : null}
           <button className="btn ghost small" onClick={function () { openFile('/invoices/' + i.id + '/bill.pdf').catch(function (e) { alert(e.message); }); }}>View / print bill</button>
         </div>
         {qr[i.id] ? <div className="center" style={{ marginTop: 12 }}><img src={qr[i.id]} alt="UPI payment QR code" width="220" height="220" style={{ maxWidth: '100%', height: 'auto' }} /><p className="small muted">Scan with any UPI app. The clinic marks the bill paid when it receives the money.</p></div> : null}
